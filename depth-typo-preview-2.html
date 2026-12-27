@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Depth Typo Preview — Multi-Aspect</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Rubik Mono One: кириллический фолбэк для Bowlby One -->
+  <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Oswald:wght@500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0b0c;
+      --panel: #141417;
+      --line: #26262c;
+      --text: #f3f3f5;
+      --muted: #9a9aa6;
+      --accent: #ffe8b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: grid;
+      grid-template-columns: 336px 1fr;
+      gap: 16px;
+      padding: 16px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      align-self: start;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+    }
+    h1 {
+      margin: 0;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    input[type="text"], input[type="file"], input[type="color"], select, button {
+      width: 100%;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #0e0e11;
+      color: var(--text);
+      padding: 7px 9px;
+      font-size: 12px;
+    }
+    input[type="color"] { padding: 2px; height: 32px; cursor: pointer; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+    button { cursor: pointer; background: #1d1d22; font-weight: 600; }
+    button:hover { border-color: #464652; }
+    button:disabled { opacity: 0.5; cursor: progress; }
+    button.primary { background: var(--accent); color: #0b0b0c; border-color: var(--accent); }
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: calc(100vh - 32px);
+      background: #070708;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    canvas {
+      max-height: calc(100vh - 96px);
+      max-width: 100%;
+      width: auto;
+      height: auto;
+      background: #000;
+      border: 1px solid #222;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    [hidden] { display: none !important; }
+    .hint { color: var(--muted); font-size: 11px; margin-top: -6px; }
+
+    @media (max-width: 800px) {
+      body { grid-template-columns: 1fr; }
+      .panel { max-height: none; }
+      .stage { min-height: 0; }
+      canvas { max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="panel">
+    <h1>Depth Typo Preview</h1>
+
+    <label>
+      Карта глубины (видео, фото или секвенция PNG)
+      <input id="fileInput" type="file" accept="image/*,video/*" multiple />
+    </label>
+
+    <div class="row">
+      <label>
+        Формат полотна
+        <select id="aspectMode">
+          <option value="9:16" selected>9:16 (720×1280)</option>
+          <option value="1:1">1:1 (1080×1080)</option>
+          <option value="16:9">16:9 (1280×720)</option>
+          <option value="4:3">4:3 (1080×810)</option>
+          <option value="source">Source (исходник)</option>
+        </select>
+      </label>
+      <label>
+        Вписывание карты
+        <select id="fitMode">
+          <option value="cover" selected>Cover (кроп)</option>
+          <option value="contain">Contain (целиком)</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row-3">
+      <label>
+        Base текст
+        <input id="baseText" type="text" value="MF" />
+      </label>
+      <label>
+        Скейл Base: <span id="baseScaleVal">1.00</span>
+        <input id="baseScale" type="range" min="0.5" max="1.8" step="0.05" value="1.00" />
+      </label>
+    </div>
+
+    <div class="row">
+      <label>
+        Шрифт Base
+        <select id="baseFont"></select>
+      </label>
+      <label>
+        Начертание
+        <select id="baseWeight"></select>
+      </label>
+    </div>
+    <label id="baseCustomWrap" hidden>
+      Название в Google Fonts (точно, как на сайте)
+      <input id="baseCustom" type="text" placeholder="например: Unbounded" />
+    </label>
+    <div class="hint" id="baseFontHint"></div>
+
+    <div class="row-3">
+      <label>
+        Accent текст
+        <input id="accentText" type="text" value="DOOM" />
+      </label>
+      <label>
+        Скейл Accent: <span id="accScaleVal">1.20</span>
+        <input id="accScale" type="range" min="0.6" max="2.2" step="0.05" value="1.20" />
+      </label>
+    </div>
+
+    <div class="row">
+      <label>
+        Шрифт Accent
+        <select id="accentFont"></select>
+      </label>
+      <label>
+        Начертание
+        <select id="accentWeight"></select>
+      </label>
+    </div>
+    <label id="accentCustomWrap" hidden>
+      Название в Google Fonts (точно, как на сайте)
+      <input id="accentCustom" type="text" placeholder="например: Unbounded" />
+    </label>
+    <div class="hint" id="accentFontHint"></div>
+
+    <label>
+      Режим набора текста
+      <select id="textMode">
+        <option value="cycle" selected>Cycle (посимвольный ритм)</option>
+        <option value="phrase">Phrase (фразы с пробелами)</option>
+      </select>
+    </label>
+
+    <label>
+      Колонок (символов в ряду): <span id="colsVal">44</span>
+      <input id="cols" type="range" min="16" max="96" value="44" />
+    </label>
+
+    <label>
+      Высота ячейки (меньше = больше рядов): <span id="cellAspectVal">1.15</span>
+      <input id="cellAspect" type="range" min="0.6" max="2.2" step="0.05" value="1.15" />
+    </label>
+
+    <label>
+      BG Threshold: <span id="bgVal">0.08</span>
+      <input id="bgThresh" type="range" min="0" max="0.5" step="0.01" value="0.08" />
+    </label>
+
+    <label>
+      Accent Threshold: <span id="accVal">0.70</span>
+      <input id="accThresh" type="range" min="0.2" max="0.98" step="0.01" value="0.70" />
+    </label>
+
+    <label>
+      Параллакс / сдвиг: <span id="shiftVal">18</span>
+      <input id="shift" type="range" min="0" max="60" value="18" />
+    </label>
+
+    <label>
+      Контраст / гамма: <span id="gammaVal">1.00</span>
+      <input id="gamma" type="range" min="0.4" max="2.2" step="0.05" value="1.00" />
+    </label>
+
+    <div class="row">
+      <button id="playBtn" class="primary">Play / Pause</button>
+      <button id="stepBtn">Frame +1</button>
+    </div>
+    <button id="exportBtn">Экспорт PNG-кадра</button>
+    <button id="seqBtn">Экспорт секвенции (159 кадров)</button>
+    <button id="videoBtn">Экспорт видео (MP4 / WebM)</button>
+  </aside>
+
+  <main class="stage">
+    <canvas id="view" width="720" height="1280"></canvas>
+    <div class="meta">
+      <span id="status">Режим: синтетический рельеф (загрузи depth-карту)</span>
+      <span id="sizeInfo">720×1280</span>
+      <span id="frameInfo">Frame: 1 / 159</span>
+      <span id="glyphInfo">Символов: 0</span>
+    </div>
+  </main>
+
+  <script>
+    const FPS = 25;
+    const STEP = 1000 / FPS;
+    const TOTAL_FRAMES = 159; // для синтетики и одиночного фото
+    const MID_SCALE = 4;      // промежуточный буфер для качественного усреднения глубины
+
+    const ASPECT_PRESETS = {
+      "9:16": [720, 1280],
+      "1:1": [1080, 1080],
+      "16:9": [1280, 720],
+      "4:3": [1080, 810],
+    };
+
+    const canvas = document.getElementById("view");
+    const ctx = canvas.getContext("2d");
+
+    // depthCanvas = ровно cols × rows (1 пиксель = 1 ячейка), midCanvas = 4× от него
+    const depthCanvas = document.createElement("canvas");
+    const dctx = depthCanvas.getContext("2d", { willReadFrequently: true });
+    const midCanvas = document.createElement("canvas");
+    const mctx = midCanvas.getContext("2d");
+    mctx.imageSmoothingEnabled = true;
+    mctx.imageSmoothingQuality = "high";
+    dctx.imageSmoothingEnabled = true;
+    dctx.imageSmoothingQuality = "high";
+
+    const ui = {
+      fileInput: document.getElementById("fileInput"),
+      aspectMode: document.getElementById("aspectMode"),
+      fitMode: document.getElementById("fitMode"),
+      baseText: document.getElementById("baseText"),
+      baseScale: document.getElementById("baseScale"),
+      accentText: document.getElementById("accentText"),
+      accScale: document.getElementById("accScale"),
+      textMode: document.getElementById("textMode"),
+      cols: document.getElementById("cols"),
+      bgThresh: document.getElementById("bgThresh"),
+      accThresh: document.getElementById("accThresh"),
+      shift: document.getElementById("shift"),
+      gamma: document.getElementById("gamma"),
+      cellAspect: document.getElementById("cellAspect"),
+      playBtn: document.getElementById("playBtn"),
+      stepBtn: document.getElementById("stepBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      seqBtn: document.getElementById("seqBtn"),
+      videoBtn: document.getElementById("videoBtn"),
+      status: document.getElementById("status"),
+      sizeInfo: document.getElementById("sizeInfo"),
+      frameInfo: document.getElementById("frameInfo"),
+      glyphInfo: document.getElementById("glyphInfo"),
+    };
+
+    const labels = {
+      baseScale: document.getElementById("baseScaleVal"),
+      accScale: document.getElementById("accScaleVal"),
+      cols: document.getElementById("colsVal"),
+      bgThresh: document.getElementById("bgVal"),
+      accThresh: document.getElementById("accVal"),
+      shift: document.getElementById("shiftVal"),
+      gamma: document.getElementById("gammaVal"),
+      cellAspect: document.getElementById("cellAspectVal"),
+    };
+
+    let playing = true;
+    let exporting = false;
+    let frame = 1;
+    let lastTick = performance.now();
+    let mediaType = "none";
+    let staticImg = null;
+    let videoEl = null;
+    let seqImgs = [];
+    let objectUrls = [];
+
+    /* ---------- утилиты ---------- */
+
+    function total() {
+      if (mediaType === "sequence") return Math.max(1, seqImgs.length);
+      if (mediaType === "video" && videoEl && isFinite(videoEl.duration) && videoEl.duration > 0) {
+        return Math.max(1, Math.round(videoEl.duration * FPS));
+      }
+      return TOTAL_FRAMES;
+    }
+
+    function updateTotals() {
+      ui.seqBtn.textContent = `Экспорт секвенции (${total()} кадров)`;
+    }
+
+    function fileSlug() {
+      const s = (ui.baseText.value || "").trim().replace(/[^\p{L}\p{N}_-]+/gu, "");
+      return s ? s.slice(0, 24) : "MF";
+    }
+
+    function frameName(i) {
+      return `${fileSlug()}_TYPO_${String(i).padStart(4, "0")}.png`;
+    }
+
+    function releaseMedia() {
+      if (videoEl) {
+        videoEl.pause();
+        videoEl.removeAttribute("src");
+        videoEl.load();
+      }
+      objectUrls.forEach((u) => URL.revokeObjectURL(u));
+      objectUrls = [];
+      videoEl = null;
+      staticImg = null;
+      seqImgs = [];
+      mediaType = "none";
+    }
+
+    function makeUrl(file) {
+      const u = URL.createObjectURL(file);
+      objectUrls.push(u);
+      return u;
+    }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    /* ---------- шрифты ---------- */
+
+    // [название, есть ли кириллица]
+    const FONT_PRESETS = [
+      ["Oswald", true], ["Rubik Mono One", true], ["Russo One", true], ["Unbounded", true],
+      ["Montserrat", true], ["Inter", true], ["Manrope", true], ["Rubik", true],
+      ["Roboto Condensed", true], ["Exo 2", true], ["Jost", true], ["Comfortaa", true],
+      ["Black Ops One", true], ["Stalinist One", true], ["Days One", true], ["Yeseva One", true],
+      ["Playfair Display", true], ["Lobster", true], ["Pacifico", true], ["Caveat", true],
+      ["Marck Script", true], ["Press Start 2P", true], ["JetBrains Mono", true], ["Fira Code", true],
+      ["PT Mono", true],
+      ["Bowlby One", false], ["Anton", false], ["Bebas Neue", false], ["Archivo Black", false],
+      ["Abril Fatface", false], ["Alfa Slab One", false], ["Bangers", false], ["Righteous", false],
+      ["Staatliches", false], ["Teko", false], ["Big Shoulders Display", false], ["Monoton", false],
+      ["Titan One", false], ["Lilita One", false], ["Syne", false], ["Space Grotesk", false],
+    ];
+    const CYR_MAP = new Map(FONT_PRESETS);
+    const WEIGHTS = [400, 500, 600, 700, 800, 900];
+
+    const fontState = {
+      base:   { family: "Oswald",     weight: 700, actual: 700, token: 0, fallback: '"Oswald", "Arial Narrow", sans-serif' },
+      accent: { family: "Bowlby One", weight: 400, actual: 400, token: 0, fallback: '"Rubik Mono One", sans-serif' },
+    };
+
+    function fontStack(k) {
+      return `"${fontState[k].family}", ${fontState[k].fallback}`;
+    }
+
+    function fontWeight(k) {
+      return fontState[k].actual || fontState[k].weight;
+    }
+
+    const cssLoads = new Map();
+    function addFontCss(href) {
+      if (cssLoads.has(href)) return cssLoads.get(href);
+      const p = new Promise((res) => {
+        const l = document.createElement("link");
+        l.rel = "stylesheet";
+        l.href = href;
+        l.onload = () => res(true);
+        l.onerror = () => { l.remove(); res(false); };
+        document.head.appendChild(l);
+      });
+      cssLoads.set(href, p);
+      return p;
+    }
+
+    // Возвращает реально загруженное начертание или null, если шрифта нет в Google Fonts
+    async function loadGoogleFont(family, weight) {
+      const enc = encodeURIComponent(family).replace(/%20/g, "+");
+      const base = `https://fonts.googleapis.com/css2?family=${enc}`;
+      if (await addFontCss(`${base}:wght@${weight}&display=swap`)) return weight;
+      if (await addFontCss(`${base}&display=swap`)) return 400;
+      return null;
+    }
+
+    function ensureFonts() {
+      const sample = (ui.baseText.value + ui.accentText.value) || "MFDOOM";
+      const jobs = [
+        document.fonts.load('400 40px "Rubik Mono One"', sample),
+        document.fonts.load('700 40px "Oswald"', sample),
+      ];
+      ["base", "accent"].forEach((k) => {
+        const s = fontState[k];
+        if (s.actual) jobs.push(document.fonts.load(`${s.actual} 40px "${s.family}"`, sample));
+      });
+      return Promise.all(jobs.map((p) => p.catch(() => null)));
+    }
+
+    function cyrNote(family) {
+      if (!CYR_MAP.has(family)) return "Кириллицу проверь на превью";
+      return CYR_MAP.get(family)
+        ? "Кириллица поддерживается"
+        : "Кириллица не гарантирована — возможен запасной шрифт";
+    }
+
+    async function applyFont(k) {
+      const s = fontState[k];
+      const hint = document.getElementById(`${k}FontHint`);
+      const my = ++s.token;
+      hint.textContent = "Загрузка шрифта…";
+      const w = await loadGoogleFont(s.family, s.weight);
+      if (my !== s.token) return; // пользователь уже выбрал другой шрифт
+      if (w === null) {
+        s.actual = null;
+        hint.textContent = `«${s.family}» не найден в Google Fonts — используется запасной шрифт`;
+      } else {
+        s.actual = w;
+        hint.textContent = cyrNote(s.family) + (w !== s.weight ? `. Начертание ${s.weight} недоступно, взято ${w}` : "");
+      }
+      await ensureFonts();
+      if (my !== s.token) return;
+      renderFrame(frame);
+    }
+
+    function initFontPickers() {
+      const clean = (v) => v.replace(/["'\\;{}<>]/g, "").trim();
+
+      ["base", "accent"].forEach((k) => {
+        const s = fontState[k];
+        const sel = document.getElementById(`${k}Font`);
+        const wsel = document.getElementById(`${k}Weight`);
+        const wrap = document.getElementById(`${k}CustomWrap`);
+        const custom = document.getElementById(`${k}Custom`);
+
+        const mkGroup = (label, cyr) => {
+          const g = document.createElement("optgroup");
+          g.label = label;
+          FONT_PRESETS.filter((f) => f[1] === cyr).forEach(([name]) => {
+            const o = document.createElement("option");
+            o.value = name;
+            o.textContent = name;
+            g.appendChild(o);
+          });
+          return g;
+        };
+        sel.appendChild(mkGroup("Кириллица + латиница", true));
+        sel.appendChild(mkGroup("Латиница (кириллица не гарантирована)", false));
+        const oc = document.createElement("option");
+        oc.value = "__custom__";
+        oc.textContent = "Свой шрифт из Google Fonts…";
+        sel.appendChild(oc);
+        sel.value = s.family;
+
+        WEIGHTS.forEach((w) => {
+          const o = document.createElement("option");
+          o.value = String(w);
+          o.textContent = String(w);
+          wsel.appendChild(o);
+        });
+        wsel.value = String(s.weight);
+
+        document.getElementById(`${k}FontHint`).textContent = cyrNote(s.family);
+
+        sel.addEventListener("change", () => {
+          if (sel.value === "__custom__") {
+            wrap.hidden = false;
+            custom.focus();
+            const c = clean(custom.value);
+            if (!c) return;
+            s.family = c;
+          } else {
+            wrap.hidden = true;
+            s.family = sel.value;
+          }
+          s.weight = Number(wsel.value);
+          applyFont(k);
+        });
+
+        custom.addEventListener("change", () => {
+          const c = clean(custom.value);
+          if (!c) return;
+          s.family = c;
+          s.weight = Number(wsel.value);
+          applyFont(k);
+        });
+
+        wsel.addEventListener("change", () => {
+          s.weight = Number(wsel.value);
+          applyFont(k);
+        });
+      });
+    }
+
+    /* ---------- размеры ---------- */
+
+    function getSourceDimensions() {
+      if (mediaType === "sequence" && seqImgs.length && seqImgs[0].naturalWidth) {
+        return [seqImgs[0].naturalWidth, seqImgs[0].naturalHeight];
+      }
+      if (mediaType === "video" && videoEl && videoEl.videoWidth) {
+        return [videoEl.videoWidth, videoEl.videoHeight];
+      }
+      if (mediaType === "image" && staticImg && staticImg.naturalWidth) {
+        return [staticImg.naturalWidth, staticImg.naturalHeight];
+      }
+      return [720, 1280];
+    }
+
+    function applyAspectRatio() {
+      let [w, h] = ASPECT_PRESETS[ui.aspectMode.value] || [720, 1280];
+      if (ui.aspectMode.value === "source") {
+        const [sw, sh] = getSourceDimensions();
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(sw, sh));
+        w = Math.max(256, Math.round(sw * scale));
+        h = Math.max(256, Math.round(sh * scale));
+      }
+      w &= ~1; // чётные размеры нужны для H.264
+      h &= ~1;
+      canvas.width = w;
+      canvas.height = h;
+      canvas.style.aspectRatio = `${w} / ${h}`;
+      ui.sizeInfo.textContent = `${w}×${h}`;
+    }
+
+    function syncLabels() {
+      labels.baseScale.textContent = Number(ui.baseScale.value).toFixed(2);
+      labels.accScale.textContent = Number(ui.accScale.value).toFixed(2);
+      labels.cols.textContent = ui.cols.value;
+      labels.bgThresh.textContent = Number(ui.bgThresh.value).toFixed(2);
+      labels.accThresh.textContent = Number(ui.accThresh.value).toFixed(2);
+      labels.shift.textContent = ui.shift.value;
+      labels.gamma.textContent = Number(ui.gamma.value).toFixed(2);
+      labels.cellAspect.textContent = Number(ui.cellAspect.value).toFixed(2);
+    }
+
+    /* ---------- события UI ---------- */
+
+    [
+      "aspectMode", "fitMode", "baseText", "accentText", "textMode",
+      "baseScale", "accScale",
+      "cols", "cellAspect", "bgThresh", "accThresh", "shift", "gamma",
+    ].forEach((k) => {
+      const el = ui[k];
+      const isLive = el.type === "range" || el.type === "color" || el.type === "text";
+      el.addEventListener(isLive ? "input" : "change", () => {
+        if (k === "aspectMode") applyAspectRatio();
+        syncLabels();
+        renderFrame(frame);
+        if (k === "baseText" || k === "accentText") ensureFonts().then(() => renderFrame(frame));
+      });
+    });
+
+    ui.fileInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+      releaseMedia();
+      frame = 1;
+
+      if (files.length > 1) {
+        ui.status.textContent = "Загрузка секвенции…";
+        const imgs = await Promise.all(
+          files.map((file) => new Promise((res) => {
+            const img = new Image();
+            img.onload = () => res(img);
+            img.onerror = () => res(null);
+            img.src = makeUrl(file);
+          }))
+        );
+        seqImgs = imgs.filter(Boolean);
+        const bad = imgs.length - seqImgs.length;
+        if (!seqImgs.length) {
+          ui.status.textContent = "Ошибка: не удалось прочитать ни одного изображения";
+          return;
+        }
+        mediaType = "sequence";
+        ui.status.textContent = `Режим: секвенция (${seqImgs.length} кадров${bad ? `, пропущено битых: ${bad}` : ""})`;
+        applyAspectRatio();
+        updateTotals();
+        renderFrame(frame);
+        return;
+      }
+
+      const file = files[0];
+      const url = makeUrl(file);
+
+      if (file.type.startsWith("video/")) {
+        const v = document.createElement("video");
+        videoEl = v;
+        v.src = url;
+        v.loop = true;
+        v.muted = true;
+        v.playsInline = true;
+        v.addEventListener("loadedmetadata", () => {
+          if (videoEl !== v) return;
+          mediaType = "video";
+          ui.status.textContent = `Режим: видео (${file.name})`;
+          applyAspectRatio();
+          updateTotals();
+          if (playing) v.play().catch(() => {});
+          renderFrame(frame);
+        });
+        v.addEventListener("error", () => {
+          if (videoEl === v) ui.status.textContent = "Ошибка: не удалось открыть видео";
+        });
+      } else {
+        const img = new Image();
+        staticImg = img;
+        img.onload = () => {
+          if (staticImg !== img) return;
+          mediaType = "image";
+          ui.status.textContent = `Режим: фото (${file.name})`;
+          applyAspectRatio();
+          updateTotals();
+          renderFrame(frame);
+        };
+        img.onerror = () => {
+          if (staticImg === img) ui.status.textContent = "Ошибка: не удалось открыть изображение";
+        };
+        img.src = url;
+      }
+    });
+
+    /* ---------- карта глубины ---------- */
+
+    // Вписывание считается в пространстве полотна (resW × resH),
+    // затем масштабируется в буфер, поэтому пропорции не искажаются.
+    function drawFittedMedia(source, sw, sh) {
+      const VW = canvas.width;
+      const VH = canvas.height;
+      const kx = midCanvas.width / VW;
+      const ky = midCanvas.height / VH;
+      const scale = ui.fitMode.value === "contain"
+        ? Math.min(VW / sw, VH / sh)
+        : Math.max(VW / sw, VH / sh);
+      const rw = sw * scale;
+      const rh = sh * scale;
+      const rx = (VW - rw) * 0.5;
+      const ry = (VH - rh) * 0.5;
+      mctx.drawImage(source, rx * kx, ry * ky, rw * kx, rh * ky);
+    }
+
+    function drawDepthSource(f) {
+      const mw = midCanvas.width;
+      const mh = midCanvas.height;
+      mctx.fillStyle = "#000000";
+      mctx.fillRect(0, 0, mw, mh);
+
+      if (mediaType === "sequence" && seqImgs.length) {
+        const img = seqImgs[(f - 1) % seqImgs.length];
+        drawFittedMedia(img, img.naturalWidth || mw, img.naturalHeight || mh);
+        return;
+      }
+      if (mediaType === "video" && videoEl && videoEl.readyState >= 2) {
+        drawFittedMedia(videoEl, videoEl.videoWidth || mw, videoEl.videoHeight || mh);
+        return;
+      }
+      if (mediaType === "image" && staticImg) {
+        drawFittedMedia(staticImg, staticImg.naturalWidth || mw, staticImg.naturalHeight || mh);
+        return;
+      }
+
+      // синтетический рельеф
+      const t = (f / FPS) * 2.2;
+      const cx = mw * 0.5;
+      const cy = mh * 0.45;
+      const radius = Math.max(mw, mh) * 0.55;
+      const g = mctx.createRadialGradient(cx, cy, radius * 0.08, cx, cy * 1.1, radius);
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(0.55, "#666666");
+      g.addColorStop(1, "#000000");
+      mctx.fillStyle = g;
+      mctx.fillRect(0, 0, mw, mh);
+
+      mctx.strokeStyle = "rgba(255,255,255,0.35)";
+      mctx.lineWidth = Math.max(4, mh * 0.03);
+      mctx.beginPath();
+      const yWave = mh * 0.5 + Math.sin(t) * (mh * 0.14);
+      mctx.moveTo(0, yWave);
+      mctx.lineTo(mw, yWave + Math.cos(t) * (mh * 0.08));
+      mctx.stroke();
+    }
+
+    /* ---------- рендер ---------- */
+
+    function pickGlyph(glyphs, mode, r, c, fallback) {
+      if (!glyphs.length) return fallback;
+      const idx = mode === "phrase" ? (r * 17 + c) % glyphs.length : (r * 3 + c) % glyphs.length;
+      return glyphs[idx];
+    }
+
+    function toGlyphs(str, mode) {
+      return Array.from(mode === "phrase" ? str : str.replace(/\s+/g, ""));
+    }
+
+    function renderFrame(f) {
+      const resW = canvas.width;
+      const resH = canvas.height;
+      const cols = Number(ui.cols.value);
+
+      // сетка: ячейки ровно покрывают полотно, без вертикального растяжения карты
+      const cellW = resW / cols;
+      const rows = Math.max(1, Math.round(resH / (cellW * Number(ui.cellAspect.value))));
+      const cellH = resH / rows;
+
+      if (depthCanvas.width !== cols || depthCanvas.height !== rows) {
+        depthCanvas.width = cols;
+        depthCanvas.height = rows;
+        dctx.imageSmoothingEnabled = true;
+        dctx.imageSmoothingQuality = "high";
+      }
+      const mw = cols * MID_SCALE;
+      const mh = rows * MID_SCALE;
+      if (midCanvas.width !== mw || midCanvas.height !== mh) {
+        midCanvas.width = mw;
+        midCanvas.height = mh;
+        mctx.imageSmoothingEnabled = true;
+        mctx.imageSmoothingQuality = "high";
+      }
+
+      drawDepthSource(f);
+      dctx.drawImage(midCanvas, 0, 0, cols, rows); // усреднение по ячейке
+      const pixels = dctx.getImageData(0, 0, cols, rows).data;
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, resW, resH);
+
+      const bgThresh = Number(ui.bgThresh.value);
+      const accThresh = Number(ui.accThresh.value);
+      const shift = Number(ui.shift.value) * (resW / 720);
+      const gamma = Number(ui.gamma.value);
+
+      const textMode = ui.textMode.value;
+      const baseGlyphs = toGlyphs(ui.baseText.value || "MF", textMode);
+      const accGlyphs = toGlyphs(ui.accentText.value || "DOOM", textMode);
+
+      const baseScale = Number(ui.baseScale.value);
+      const accScale = Number(ui.accScale.value);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const ACC_FONT = fontStack("accent");
+      const BASE_FONT = fontStack("base");
+      const ACC_W = fontWeight("accent");
+      const BASE_W = fontWeight("base");
+      let lastFont = "";
+
+      let drawn = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = (r * cols + c) * 4;
+
+          let depth = pixels[idx] / 255;
+          depth = Math.pow(Math.max(0, depth), gamma);
+          if (depth <= bgThresh) continue;
+
+          const norm = (depth - bgThresh) / Math.max(0.001, 1 - bgThresh);
+          const isAccent = depth >= accThresh;
+
+          const glyph = isAccent
+            ? pickGlyph(accGlyphs, textMode, r, c, "D")
+            : pickGlyph(baseGlyphs, textMode, r, c, "M");
+          if (glyph === " ") continue;
+
+          const cx = c * cellW + cellW * 0.5 + (norm - 0.5) * shift;
+          const cy = r * cellH + cellH * 0.5 - norm * (shift * 0.35);
+
+          const layerScale = isAccent ? accScale : baseScale;
+          const rawSize = cellW * (isAccent ? 0.92 : 0.72) * (0.65 + norm * 0.65) * layerScale;
+          const fontSize = Math.max(6, Math.round(rawSize * 2) / 2); // шаг 0.5px — шрифт кешируется
+
+          const font = isAccent
+            ? `${ACC_W} ${fontSize}px ${ACC_FONT}`
+            : `${BASE_W} ${fontSize}px ${BASE_FONT}`;
+          if (font !== lastFont) {
+            ctx.font = font;
+            lastFont = font;
+          }
+
+          const alpha = isAccent
+            ? Math.min(1, 0.75 + norm * 0.25).toFixed(3)
+            : Math.min(1, 0.35 + norm * 0.65).toFixed(3);
+
+          ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+
+          ctx.fillText(glyph, cx, cy);
+          drawn++;
+        }
+      }
+
+      ui.frameInfo.textContent = `Frame: ${f} / ${total()}`;
+      ui.glyphInfo.textContent = `Символов: ${drawn} (сетка ${cols}×${rows})`;
+    }
+
+    /* ---------- видео: покадровая синхронизация ---------- */
+
+    function seekVideo(f) {
+      if (!videoEl) return Promise.resolve();
+      const dur = isFinite(videoEl.duration) ? videoEl.duration : 0;
+      // середина кадра, чтобы floor(currentTime*FPS) гарантированно попадал в нужный
+      const t = Math.min(Math.max(0, dur - 0.001), (f - 0.5) / FPS);
+      if (Math.abs(videoEl.currentTime - t) < 0.0005) return Promise.resolve();
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          videoEl.removeEventListener("seeked", finish);
+          resolve();
+        };
+        videoEl.addEventListener("seeked", finish);
+        setTimeout(finish, 1500); // страховка
+        videoEl.currentTime = t;
+      });
+    }
+
+    async function gotoFrame(f) {
+      frame = f;
+      if (mediaType === "video") await seekVideo(f);
+      renderFrame(frame);
+    }
+
+    /* ---------- цикл воспроизведения ---------- */
+
+    function advance() {
+      if (mediaType === "video" && videoEl) {
+        frame = Math.min(total(), Math.max(1, Math.floor(videoEl.currentTime * FPS) + 1));
+      } else {
+        frame = (frame % total()) + 1;
+      }
+      renderFrame(frame);
+    }
+
+    function loop(now) {
+      if (playing && !exporting && now - lastTick >= STEP) {
+        lastTick = now - ((now - lastTick) % STEP); // сохраняем остаток — ровные 25 fps
+        advance();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    /* ---------- экспорт ---------- */
+
+    function canvasToBlob() {
+      return new Promise((res) => canvas.toBlob(res, "image/png"));
+    }
+
+    function downloadBlob(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    ui.playBtn.addEventListener("click", () => {
+      if (exporting) return;
+      playing = !playing;
+      if (mediaType === "video" && videoEl) {
+        if (playing) videoEl.play().catch(() => {});
+        else videoEl.pause();
+      }
+    });
+
+    ui.stepBtn.addEventListener("click", async () => {
+      if (exporting) return;
+      playing = false;
+      if (videoEl) videoEl.pause();
+      await gotoFrame((frame % total()) + 1);
+    });
+
+    ui.exportBtn.addEventListener("click", async () => {
+      if (exporting) return;
+      await ensureFonts();
+      renderFrame(frame);
+      const blob = await canvasToBlob();
+      downloadBlob(blob, frameName(frame));
+    });
+
+    ui.seqBtn.addEventListener("click", async () => {
+      if (exporting) return;
+
+      let dir = null;
+      if (window.showDirectoryPicker) {
+        try {
+          dir = await window.showDirectoryPicker({ mode: "readwrite" });
+        } catch (err) {
+          if (err && err.name === "AbortError") return; // пользователь отменил выбор папки
+          dir = null; // иначе — фолбэк на обычные скачивания
+        }
+      }
+
+      exporting = true;
+      const wasPlaying = playing;
+      const prevFrame = frame;
+      const prevStatus = ui.status.textContent;
+      playing = false;
+      if (videoEl) videoEl.pause();
+      ui.seqBtn.disabled = ui.playBtn.disabled = ui.stepBtn.disabled = ui.exportBtn.disabled = true;
+
+      try {
+        await ensureFonts();
+        const count = total();
+        for (let i = 1; i <= count; i++) {
+          await gotoFrame(i);
+          const blob = await canvasToBlob();
+          const name = frameName(i);
+          if (dir) {
+            const fh = await dir.getFileHandle(name, { create: true });
+            const w = await fh.createWritable();
+            await w.write(blob);
+            await w.close();
+          } else {
+            downloadBlob(blob, name);
+            await sleep(150);
+          }
+          ui.status.textContent = `Экспорт: ${i} / ${count}${dir ? "" : " (скачивания; в Chrome/Edge можно писать в папку)"}`;
+        }
+        ui.status.textContent = `Экспорт завершён: ${count} кадров`;
+      } catch (err) {
+        console.error(err);
+        ui.status.textContent = `Ошибка экспорта: ${err && err.message ? err.message : err}`;
+      } finally {
+        exporting = false;
+        ui.seqBtn.disabled = ui.playBtn.disabled = ui.stepBtn.disabled = ui.exportBtn.disabled = false;
+        await gotoFrame(prevFrame);
+        playing = wasPlaying;
+        if (playing && videoEl) videoEl.play().catch(() => {});
+        setTimeout(() => {
+          if (!exporting && ui.status.textContent.startsWith("Экспорт завершён")) {
+            ui.status.textContent = prevStatus;
+          }
+        }, 4000);
+      }
+    });
+
+    ui.videoBtn.addEventListener("click", async () => {
+      if (exporting) return;
+      if (!window.MediaRecorder) {
+        ui.status.textContent = "Ошибка: браузер не поддерживает MediaRecorder";
+        return;
+      }
+      const candidates = [
+        "video/mp4;codecs=avc1.640028",
+        "video/mp4;codecs=avc1",
+        "video/mp4",
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+      ];
+      const mime = candidates.find((t) => MediaRecorder.isTypeSupported(t));
+      if (!mime) {
+        ui.status.textContent = "Ошибка: нет поддерживаемого видеоформата";
+        return;
+      }
+      const ext = mime.startsWith("video/mp4") ? "mp4" : "webm";
+
+      exporting = true;
+      const wasPlaying = playing;
+      const prevFrame = frame;
+      const prevStatus = ui.status.textContent;
+      playing = false;
+      if (videoEl) videoEl.pause();
+      const btns = [ui.seqBtn, ui.videoBtn, ui.playBtn, ui.stepBtn, ui.exportBtn];
+      btns.forEach((b) => (b.disabled = true));
+
+      try {
+        await ensureFonts();
+
+        // кадры подаём вручную (requestFrame), темп задаём таймером = 25 fps
+        let stream = canvas.captureStream(0);
+        let track = stream.getVideoTracks()[0];
+        const manual = typeof track.requestFrame === "function";
+        if (!manual) {
+          stream = canvas.captureStream(FPS);
+          track = stream.getVideoTracks()[0];
+        }
+
+        const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12_000_000 });
+        const chunks = [];
+        rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        const stopped = new Promise((r) => { rec.onstop = r; });
+        rec.start();
+
+        const count = total();
+        for (let i = 1; i <= count; i++) {
+          const t0 = performance.now();
+          await gotoFrame(i);
+          if (manual) track.requestFrame();
+          ui.status.textContent = `Запись видео: ${i} / ${count}`;
+          const wait = STEP - (performance.now() - t0);
+          if (wait > 0) await sleep(wait);
+        }
+        await sleep(STEP * 2); // дать записать последний кадр
+        rec.stop();
+        await stopped;
+
+        const blob = new Blob(chunks, { type: mime.split(";")[0] });
+        downloadBlob(blob, `${fileSlug()}_TYPO.${ext}`);
+        ui.status.textContent = ext === "mp4"
+          ? `Готово: ${fileSlug()}_TYPO.mp4`
+          : `Готово: ${fileSlug()}_TYPO.webm (браузер не умеет MP4, конвертируй через ffmpeg)`;
+      } catch (err) {
+        console.error(err);
+        ui.status.textContent = `Ошибка записи: ${err && err.message ? err.message : err}`;
+      } finally {
+        exporting = false;
+        btns.forEach((b) => (b.disabled = false));
+        await gotoFrame(prevFrame);
+        playing = wasPlaying;
+        if (playing && videoEl) videoEl.play().catch(() => {});
+        setTimeout(() => {
+          if (!exporting && ui.status.textContent.startsWith("Готово")) {
+            ui.status.textContent = prevStatus;
+          }
+        }, 6000);
+      }
+    });
+
+    /* ---------- старт ---------- */
+
+    initFontPickers();
+    applyAspectRatio();
+    syncLabels();
+    updateTotals();
+    renderFrame(frame);
+    ensureFonts().then(() => renderFrame(frame));
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
